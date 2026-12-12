@@ -1,0 +1,26 @@
+# Local development services. Start them with:   docker compose up -d
+# Stop them with:                                docker compose down
+# (the data survives a restart; `docker compose down -v` deletes it)
+services:
+  db:
+    image: postgres:17
+    environment:
+      # Values come from the .env file next to this one (see .env.example).
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      # Only reachable from this computer (127.0.0.1), not from the network.
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+    volumes:
+      # A named volume keeps the database files when the container is removed.
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Docker reports "healthy" once Postgres accepts connections.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

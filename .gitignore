@@ -1,0 +1,24 @@
+# Secrets: real passwords and keys live only in .env on your machine.
+.env
+
+# Python
+__pycache__/
+*.py[oc]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Django
+backend/staticfiles/
+backend/media/
+
+# Node / Next.js (frontend, from Day 4)
+node_modules/
+.next/
+out/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
