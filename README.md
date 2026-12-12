@@ -1,23 +1,16 @@
 # DeskFlow
 
-A multi-tenant IT service desk: one app serves many companies (tenants), and each company sees
-only its own users and tickets. Employees open tickets, IT agents work on them, and every ticket
-gets deadlines from its company's SLA (service-level agreement).
+DeskFlow is an IT service desk that several companies can share. Each company (a tenant) has
+its own users and tickets and can't see anyone else's. Employees open tickets, IT agents work
+on them, and each ticket gets a response and a resolution deadline from its company's SLA.
 
-**Stack:** Django 6.1 + Django REST Framework, PostgreSQL 17 (Docker), Python 3.12 + uv.
-Coming later: Next.js + TypeScript frontend with a typed API client.
+Built with Django 6.1, Django REST Framework, PostgreSQL 17 (in Docker), Python 3.12 and uv.
+A Next.js + TypeScript frontend will be added later.
 
-## Progress
-- [x] **Day 1:** Project setup, PostgreSQL in Docker, models (Tenant, User, SLA policy, Ticket), admin, demo data
-- [ ] Day 2: Tenant isolation + role-based access (admin / agent / requester), with tests
-- [ ] Day 3: Ticket REST API + SLA timers
-- [ ] Day 4: Next.js app shell + typed API client
-- [ ] Day 5: Ticket board UI
-- [ ] Day 6: Live updates, email notifications
-- [ ] Day 7: Tests, deploy
+## Running it locally
 
-## Run it
-Needs Docker Desktop (running) and uv.
+You need Docker Desktop (running) and uv.
+
 ```bash
 cp .env.example .env                      # then set a password and a secret key in .env
 docker compose up -d                      # start PostgreSQL
@@ -27,11 +20,13 @@ uv run python manage.py migrate           # create the tables
 uv run python manage.py seed_demo         # 2 demo companies, users and tickets
 uv run python manage.py runserver         # http://127.0.0.1:8000/admin/
 ```
-Log in to the admin as `platform-admin`. All demo passwords are in
-`backend/tickets/management/commands/seed_demo.py` (local development only: the command refuses
-to run unless `DJANGO_DEBUG=true`).
+
+Log in to the admin as `platform-admin`. The demo passwords are in
+`backend/tickets/management/commands/seed_demo.py`. That command only runs when
+`DJANGO_DEBUG=true`, so the demo accounts never end up on a real server.
 
 ## Data model
+
 ```
 Tenant (a customer company)
  ├── User        username, role: admin | agent | requester
@@ -40,15 +35,17 @@ Tenant (a customer company)
                  requester → User, assignee → User (agents/admins only),
                  first_response_due, resolution_due   (set from the SLA policy on creation)
 ```
-- **Shared tables + tenant column:** every row stores its tenant, and every query will be
-  filtered by the logged-in user's tenant (Day 2). This is how most SaaS apps do multi-tenancy.
-- **Per-tenant ticket numbers:** each company counts from #1. Creating a ticket locks the
-  tenant's row (`select_for_update`), so two tickets created at the same moment can't get the
-  same number.
-- **Same-tenant rule:** a ticket's requester and assignee must belong to the ticket's company,
-  and only agents and admins can be assigned.
+
+All companies share the same tables, and every row stores which tenant it belongs to.
+
+Ticket numbers start at #1 for each company. When a ticket is created, the tenant's row is
+locked (`select_for_update`) so two tickets created at the same time can't get the same number.
+
+A ticket's requester and assignee have to belong to the ticket's company, and only agents and
+admins can be assigned.
 
 ## Project structure
+
 ```
 docker-compose.yml     PostgreSQL 17 for local development
 .env.example           settings template; copy to .env (never committed)
