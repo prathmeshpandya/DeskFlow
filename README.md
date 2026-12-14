@@ -4,7 +4,8 @@ DeskFlow is an IT service desk that several companies can share. Each company (a
 its own users and tickets and can't see anyone else's. Employees open tickets, IT agents work
 on them, and each ticket gets a response and a resolution deadline from its company's SLA.
 
-Built with Django 6.1, Django REST Framework, PostgreSQL 17 (in Docker), Python 3.12 and uv.
+Built with Django 6.1, Django REST Framework (JWT login, OpenAPI docs), PostgreSQL 17 (in Docker),
+Python 3.12 and uv.
 A Next.js + TypeScript frontend will be added later.
 
 ## Running it locally
@@ -18,10 +19,10 @@ cd backend
 uv sync                                   # create .venv and install packages
 uv run python manage.py migrate           # create the tables
 uv run python manage.py seed_demo         # 2 demo companies, users and tickets
-uv run python manage.py runserver         # http://127.0.0.1:8000/admin/
+uv run python manage.py runserver         # http://127.0.0.1:8000/api/docs/
 ```
 
-Log in to the admin as `platform-admin`. The demo passwords are in
+The API docs are at `/api/docs/`. The Django admin is at `/admin/`; log in there as `platform-admin`. The demo passwords are in
 `backend/tickets/management/commands/seed_demo.py`. That command only runs when
 `DJANGO_DEBUG=true`, so the demo accounts never end up on a real server.
 
@@ -32,8 +33,10 @@ Tenant (a customer company)
  ├── User        username, role: admin | agent | requester
  ├── SLAPolicy   per priority: minutes to first response, minutes to resolution
  └── Ticket      number (per tenant: #1, #2, ...), title, status, priority,
-                 requester → User, assignee → User (agents/admins only),
-                 first_response_due, resolution_due   (set from the SLA policy on creation)
+     │           requester → User, assignee → User (agents/admins only),
+     │           first_response_due, resolution_due   (set from the SLA policy on creation)
+     │           first_responded_at, resolved_at      (when they actually happened)
+     └── Comment author, body, is_internal (internal notes are hidden from requesters)
 ```
 
 All companies share the same tables, and every row stores which tenant it belongs to.
@@ -58,6 +61,30 @@ rows from that user's company. On top of that, each role gets different rights:
 Platform superusers have no company. They use the Django admin and see nothing through
 `visible_to`. The rules are in `backend/accounts/permissions.py`.
 
+## API
+
+All endpoints are under `/api/`. Log in with `POST /api/auth/token/` (username and password) to
+get an access token, then send it as `Authorization: Bearer <token>`. Access tokens last 15
+minutes; `POST /api/auth/token/refresh/` gives a new one.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/me/` | the logged-in user, company and role |
+| `GET, POST /api/tickets/` | list tickets (filters: `status`, `priority`, `assignee=me\|none\|<id>`, `search`) or open one |
+| `GET, PATCH /api/tickets/<number>/` | read or change a ticket |
+| `GET, POST /api/tickets/<number>/comments/` | read or add replies and internal notes |
+| `GET /api/users/` | colleagues, for picking an assignee (agents and admins) |
+| `GET, POST, PATCH, DELETE /api/sla-policies/<priority>/` | SLA rules (agents read, admins change) |
+
+Tickets are addressed by their company number, so `/api/tickets/3/` is your company's #3. A
+ticket you can't see returns 404, which doesn't reveal whether it exists. Tickets can't be
+deleted, only closed.
+
+Each ticket shows two SLA states, `first_response_sla` and `resolution_sla`: `on_track`, `met`,
+`breached`, or `no_sla` when the company has no policy for that priority. An agent's first
+public reply counts as the first response (internal notes don't). Resolving or closing a ticket
+stops the resolution clock, and reopening it starts the clock again.
+
 ## Tests
 
 ```bash
@@ -76,11 +103,12 @@ docker-compose.yml     PostgreSQL 17 for local development
 backend/
   pyproject.toml, uv.lock   Python packages
   manage.py                 Django's command-line entry point
-  config/                   project settings (settings.py reads .env) and URLs
-  tenants/                  Tenant model
-  accounts/                 custom User model (tenant + role), permissions.py (role rules)
-  tickets/                  SLAPolicy and Ticket models
+  config/settings.py        settings; reads .env
+  config/urls.py            all URLs, including the API routes
+  tenants/                  Tenant model, TenantScopedQuerySet (visible_to)
+  accounts/                 User model, permissions.py (role rules), the /me and /users views
+  tickets/                  SLAPolicy, Ticket and Comment models, their serializers and views
     management/commands/seed_demo.py   demo data
   conftest.py               shared test data (two companies with users and tickets)
-  */tests.py                tests for each app
+  */tests.py, test_api.py   tests (rules, and the API over HTTP)
 ```

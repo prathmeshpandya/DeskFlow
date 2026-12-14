@@ -1,22 +1,43 @@
-"""
-URL configuration for config project.
+"""Which URL goes to which view.
 
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/6.1/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
+/admin/                 Django admin (platform staff)
+/api/auth/token/        log in: username + password -> access and refresh tokens
+/api/auth/token/refresh/  refresh token -> new access token
+/api/me/                the logged-in user
+/api/tickets/...        tickets and their comments
+/api/users/             colleagues (agents/admins only)
+/api/sla-policies/...   SLA policies
+/api/schema/            the OpenAPI description of all of the above (used on Day 4)
+/api/docs/              interactive API documentation (Swagger UI)
 """
+
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+
+from accounts.views import MeView, UserViewSet
+from tickets.views import SLAPolicyViewSet, TicketCommentList, TicketViewSet
+
+# A router writes the URL patterns of a ViewSet for us: list/create at /tickets/,
+# read/update at /tickets/<number>/.
+router = DefaultRouter()
+router.register("tickets", TicketViewSet, basename="ticket")
+router.register("users", UserViewSet, basename="user")
+router.register("sla-policies", SLAPolicyViewSet, basename="sla-policy")
+
+api_urls = [
+    path("auth/token/", TokenObtainPairView.as_view(), name="token_obtain"),
+    path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("me/", MeView.as_view(), name="me"),
+    path("tickets/<int:number>/comments/", TicketCommentList.as_view(), name="ticket-comments"),
+    path("schema/", SpectacularAPIView.as_view(), name="schema"),
+    path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
+    path("", include(router.urls)),
+]
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path("admin/", admin.site.urls),
+    path("api/", include(api_urls)),
 ]

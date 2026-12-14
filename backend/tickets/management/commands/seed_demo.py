@@ -15,7 +15,7 @@ from django.db import transaction
 
 from accounts.models import User
 from tenants.models import Tenant
-from tickets.models import Priority, SLAPolicy, Ticket
+from tickets.models import Comment, Priority, SLAPolicy, Ticket
 
 DEMO_PASSWORD = "deskflow-demo"
 
@@ -79,11 +79,19 @@ class Command(BaseCommand):
             if tenant.tickets.exists():
                 continue  # already seeded: don't create duplicates
             for title, priority, status, requester, assignee in spec["tickets"]:
-                Ticket.objects.create(
+                ticket = Ticket(
                     tenant=tenant, title=title, priority=Priority(priority), status=status,
                     requester=users[requester], assignee=users.get(assignee),
                     description=f"Demo ticket: {title.lower()}.",
                 )
+                ticket.record_status_change(previous_status=Ticket.Status.OPEN)  # resolved -> resolved_at
+                ticket.save()
+                if ticket.assignee:  # assigned tickets get a public reply and an internal note
+                    Comment.objects.create(ticket=ticket, author=ticket.assignee,
+                                           body="Thanks, I'm looking into it.")
+                    ticket.record_first_response()
+                    Comment.objects.create(ticket=ticket, author=ticket.assignee, is_internal=True,
+                                           body="Checked the logs, likely a config issue.")
 
         self._user("platform-admin", None, User.Role.ADMIN, superuser=True)
 

@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -49,6 +50,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     # Third-party
     'rest_framework',  # Django REST Framework: the JSON API (Day 3)
+    'drf_spectacular',  # builds the OpenAPI schema and the /api/docs/ page
     # DeskFlow apps
     'tenants',
     'accounts',
@@ -152,3 +154,38 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+
+# ---- API (Django REST Framework) ---------------------------------------------------------------
+REST_FRAMEWORK = {
+    # Every request is identified by its "Authorization: Bearer <access token>" header.
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+    # Safe default: an endpoint that forgets to set permissions still requires a login.
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Long lists come back 25 at a time: {"count": ..., "next": ..., "results": [...]}
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 25,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SIMPLE_JWT = {
+    # The access token proves who you are for 15 minutes. When it expires, the frontend
+    # trades the refresh token (valid 1 day) for a new one, without asking for the password.
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "ROTATE_REFRESH_TOKENS": True,  # each refresh also returns a new refresh token
+    "UPDATE_LAST_LOGIN": True,
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "DeskFlow API",
+    "DESCRIPTION": "Multi-tenant IT service desk. Every endpoint only returns your own company's data.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,  # don't list the schema endpoint inside the schema itself
+    "COMPONENT_SPLIT_REQUEST": True,  # separate types for requests and responses (better TS types)
+    # Both SLA fields use the same choices: give them one shared type name.
+    "ENUM_NAME_OVERRIDES": {"SLAStateEnum": "tickets.models.SLAState"},
+}
+

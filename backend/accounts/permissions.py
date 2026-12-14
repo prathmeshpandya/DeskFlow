@@ -55,6 +55,18 @@ def can_assign_to(user, ticket, assignee) -> bool:
     )
 
 
+def can_comment(user, ticket, is_internal: bool) -> bool:
+    """Anyone who can see the ticket may reply; only agents/admins may write internal notes."""
+    if not can_view_ticket(user, ticket):
+        return False
+    return user.is_agent_or_admin or not is_internal
+
+
+def is_staff_member(user) -> bool:
+    """An agent or admin of a company (not a requester, not a platform superuser)."""
+    return is_tenant_member(user) and user.is_agent_or_admin
+
+
 def is_tenant_admin(user) -> bool:
     """Manages the company's users and SLA policies."""
     return is_tenant_member(user) and user.role == User.Role.ADMIN
@@ -90,3 +102,19 @@ class TicketPermission(IsTenantMember):
         if request.method in SAFE_METHODS:  # GET, HEAD, OPTIONS: reading only
             return True
         return bool(editable_ticket_fields(request.user, obj))
+
+
+class IsAgentOrAdmin(IsTenantMember):
+    message = "Only agents and admins can do this."
+
+    def has_permission(self, request, view):
+        return is_staff_member(request.user)
+
+
+class SLAPolicyPermission(IsTenantMember):
+    """Agents and admins may read SLA policies; only admins may change them."""
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return is_staff_member(request.user)
+        return is_tenant_admin(request.user)

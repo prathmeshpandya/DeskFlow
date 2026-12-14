@@ -153,14 +153,66 @@ class Ticket(models.Model):
         self.first_response_due = start + timedelta(minutes=policy.first_response_minutes)
         self.resolution_due = start + timedelta(minutes=policy.resolution_minutes)
 
+    # ---- SLA timers ----------------------------------------------------------------------------
+
+    def record_status_change(self, previous_status: str) -> None:
+        """Keep resolved_at in step with the status. Called by the API after a status change."""
+        done = {self.Status.RESOLVED, self.Status.CLOSED}
+        if self.status in done and previous_status not in done:
+            self.resolved_at = timezone.now()   # the resolution clock stops
+        elif self.status not in done and previous_status in done:
+            self.resolved_at = None             # reopened: the clock runs again
+
+    def record_first_response(self) -> None:
+        """Called when an agent posts the first public reply. Later replies don't move it."""
+        if self.first_responded_at is None:
+            self.first_responded_at = timezone.now()
+            self.save(update_fields=["first_responded_at", "updated_at"])
+
+    @staticmethod
+    def _sla_state(due, done_at) -> str:
+        if due is None:
+            return SLAState.NO_SLA
+        if done_at is not None:
+            return SLAState.MET if done_at <= due else SLAState.BREACHED
+        return SLAState.BREACHED if timezone.now() > due else SLAState.ON_TRACK
+
+    @property
+    def first_response_sla(self) -> str:
+        return self._sla_state(self.first_response_due, self.first_responded_at)
+
+    @property
+    def resolution_sla(self) -> str:
+        return self._sla_state(self.resolution_due, self.resolved_at)
+
     @property
     def is_resolution_overdue(self) -> bool:
         """Past the resolution deadline and still not resolved."""
-        return (
-            self.resolution_due is not None
-            and self.resolved_at is None
-            and timezone.now() > self.resolution_due
-        )
+        return self.resolved_at is None and self.resolution_sla == SLAState.BREACHED
 
     def __str__(self) -> str:
         return f"#{self.number} {self.title}"
+
+
+class SLAState(models.TextChoices):
+    """Where a ticket stands against one SLA deadline."""
+    NO_SLA = "no_sla", "No SLA"          # the company has no policy for this priority
+    ON_TRACK = "on_track", "On track"    # not done yet, deadline not passed
+    MET = "met", "Met"                   # done before the deadline
+    BREACHED = "breached", "Breached"    # done late, or still open past the deadline
+
+
+class Comment(models.Model):
+    """A reply on a ticket. Internal notes are for agents/admins only, never shown to requesters."""
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="comments")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="comments")
+    body = models.TextField()
+    is_internal = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]  # oldest first, like a conversation
+
+    def __str__(self) -> str:
+        return f"Comment by {self.author} on {self.ticket}"
