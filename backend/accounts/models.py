@@ -1,8 +1,19 @@
 """DeskFlow's user model: Django's standard user, plus the company it belongs to and its role."""
 
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.exceptions import ValidationError
 from django.db import models
+
+
+class TenantUserManager(UserManager):
+    """Django's UserManager (create_user, create_superuser) plus tenant scoping."""
+
+    def visible_to(self, user):
+        if not getattr(user, "is_authenticated", False) or user.tenant_id is None:
+            return self.none()
+        if user.is_agent_or_admin:
+            return self.filter(tenant_id=user.tenant_id)  # colleagues, e.g. to pick an assignee
+        return self.filter(pk=user.pk)                    # requesters only see themselves
 
 
 class User(AbstractUser):
@@ -25,6 +36,8 @@ class User(AbstractUser):
         related_name="users",  # lets you write tenant.users.all()
     )
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.REQUESTER)
+
+    objects = TenantUserManager()
 
     def clean(self):
         """Extra validation, run by the admin and by forms (not by plain .save())."""

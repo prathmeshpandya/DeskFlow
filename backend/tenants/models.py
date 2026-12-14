@@ -8,6 +8,25 @@ query is filtered by the logged-in user's tenant, so a company only ever sees it
 from django.db import models
 
 
+class TenantScopedQuerySet(models.QuerySet):
+    """Base for every model that belongs to a tenant (it must have a `tenant` field).
+
+    The rule for the whole project: code that serves a user never starts from
+    Model.objects.all(); it starts from Model.objects.visible_to(user).
+    """
+
+    def for_tenant(self, tenant):
+        return self.filter(tenant=tenant)
+
+    def visible_to(self, user):
+        """Rows this user may see. Subclasses narrow it further by role (see TicketQuerySet)."""
+        # Anonymous visitors and platform superusers (tenant=None) see no tenant data at all.
+        # Returning none() instead of raising keeps callers simple: they just get an empty list.
+        if not getattr(user, "is_authenticated", False) or getattr(user, "tenant_id", None) is None:
+            return self.none()
+        return self.filter(tenant_id=user.tenant_id)
+
+
 class Tenant(models.Model):
     name = models.CharField(max_length=200)
     # slug: a short, URL-safe id such as "acme". unique=True makes the database itself refuse

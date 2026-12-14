@@ -13,6 +13,18 @@ from django.db import models, transaction
 from django.db.models import Max
 from django.utils import timezone
 
+from tenants.models import TenantScopedQuerySet
+
+
+class TicketQuerySet(TenantScopedQuerySet):
+    def visible_to(self, user):
+        tickets = super().visible_to(user)  # already limited to the user's company
+        if getattr(user, "tenant_id", None) is None:
+            return tickets  # anonymous or platform user: already empty, so stop here
+        if user.is_agent_or_admin:
+            return tickets                    # agents and admins: every ticket of their company
+        return tickets.filter(requester=user)  # requesters: only the tickets they opened
+
 
 class Priority(models.TextChoices):
     LOW = "low", "Low"
@@ -26,6 +38,9 @@ class SLAPolicy(models.Model):
 
     tenant = models.ForeignKey("tenants.Tenant", on_delete=models.CASCADE, related_name="sla_policies")
     priority = models.CharField(max_length=10, choices=Priority.choices)
+
+    # Gives SLAPolicy.objects.visible_to(user) and .for_tenant(tenant).
+    objects = TenantScopedQuerySet.as_manager()
     # PositiveIntegerField: the database rejects negative numbers.
     first_response_minutes = models.PositiveIntegerField()
     resolution_minutes = models.PositiveIntegerField()
@@ -86,6 +101,10 @@ class Ticket(models.Model):
     # When those things actually happened (filled in by the API from Day 3).
     first_responded_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
+
+    # as_manager() turns the QuerySet class into Ticket.objects, so you can write
+    # Ticket.objects.visible_to(user).filter(status="open").
+    objects = TicketQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at"]  # newest first

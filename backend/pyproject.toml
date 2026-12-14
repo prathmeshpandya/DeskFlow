@@ -8,3 +8,15 @@ dependencies = [
     "psycopg[binary]>=3.3.10",
     "python-dotenv>=1.2.4",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"  # pytest-django loads Django with these settings
+testpaths = ["."]
+python_files = ["tests.py", "test_*.py"]
+addopts = "-ra"

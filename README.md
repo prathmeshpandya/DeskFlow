@@ -44,6 +44,30 @@ locked (`select_for_update`) so two tickets created at the same time can't get t
 A ticket's requester and assignee have to belong to the ticket's company, and only agents and
 admins can be assigned.
 
+## Who can see and do what
+
+Code that serves a user always starts from `Model.objects.visible_to(user)`, which only returns
+rows from that user's company. On top of that, each role gets different rights:
+
+| Role | Sees | Can change |
+|---|---|---|
+| Requester | only the tickets they opened | title and description of their own tickets |
+| Agent | all of their company's tickets | also status, priority and assignee |
+| Admin | same as agent | same as agent, plus users and SLA policies |
+
+Platform superusers have no company. They use the Django admin and see nothing through
+`visible_to`. The rules are in `backend/accounts/permissions.py`.
+
+## Tests
+
+```bash
+cd backend
+uv run pytest
+```
+
+The tests need the PostgreSQL container running. They use a separate `test_deskflow` database,
+so your demo data isn't touched.
+
 ## Project structure
 
 ```
@@ -54,7 +78,9 @@ backend/
   manage.py                 Django's command-line entry point
   config/                   project settings (settings.py reads .env) and URLs
   tenants/                  Tenant model
-  accounts/                 custom User model (tenant + role)
+  accounts/                 custom User model (tenant + role), permissions.py (role rules)
   tickets/                  SLAPolicy and Ticket models
     management/commands/seed_demo.py   demo data
+  conftest.py               shared test data (two companies with users and tickets)
+  */tests.py                tests for each app
 ```
