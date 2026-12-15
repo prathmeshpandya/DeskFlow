@@ -4,13 +4,13 @@ DeskFlow is an IT service desk that several companies can share. Each company (a
 its own users and tickets and can't see anyone else's. Employees open tickets, IT agents work
 on them, and each ticket gets a response and a resolution deadline from its company's SLA.
 
-Built with Django 6.1, Django REST Framework (JWT login, OpenAPI docs), PostgreSQL 17 (in Docker),
-Python 3.12 and uv.
-A Next.js + TypeScript frontend will be added later.
+The backend is Django 6.1 with Django REST Framework (JWT login, OpenAPI docs) on PostgreSQL 17,
+using Python 3.12 and uv. The frontend is Next.js 16 with TypeScript and Tailwind CSS, and its API
+types are generated from the backend's OpenAPI schema.
 
 ## Running it locally
 
-You need Docker Desktop (running) and uv.
+You need Docker Desktop (running), uv and Node.js 20 or newer.
 
 ```bash
 cp .env.example .env                      # then set a password and a secret key in .env
@@ -22,7 +22,18 @@ uv run python manage.py seed_demo         # 2 demo companies, users and tickets
 uv run python manage.py runserver         # http://127.0.0.1:8000/api/docs/
 ```
 
-The API docs are at `/api/docs/`. The Django admin is at `/admin/`; log in there as `platform-admin`. The demo passwords are in
+Then, in a second terminal, start the frontend:
+
+```bash
+cd frontend
+npm install
+npm run dev                               # http://localhost:3000
+```
+
+Open http://localhost:3000 (not 127.0.0.1: the dev server only serves its scripts to
+localhost) and log in as `acme-alice` (a requester) or `acme-agent-1` (an agent).
+
+The API docs are at `/api/docs/` on port 8000. The Django admin is at `/admin/`; log in there as `platform-admin`. The demo passwords are in
 `backend/tickets/management/commands/seed_demo.py`. That command only runs when
 `DJANGO_DEBUG=true`, so the demo accounts never end up on a real server.
 
@@ -85,6 +96,28 @@ Each ticket shows two SLA states, `first_response_sla` and `resolution_sla`: `on
 public reply counts as the first response (internal notes don't). Resolving or closing a ticket
 stops the resolution clock, and reopening it starts the clock again.
 
+## Frontend
+
+The browser only talks to Next.js. Next.js talks to Django on the server, so the API's login
+tokens never reach page JavaScript:
+
+```
+browser ──► Next.js (localhost:3000) ──► Django API (127.0.0.1:8000)
+            /auth/login  stores the tokens in httpOnly cookies
+            proxy.ts     refreshes the access token before a page renders
+            pages        call the API with the token from the cookie
+```
+
+- `POST /auth/login` asks Django for tokens and stores them in httpOnly cookies. It accepts
+  the form's JSON request, and also a plain form post if JavaScript didn't load, so the
+  password is never sent in a URL. `POST /auth/logout` deletes the cookies.
+- `src/proxy.ts` runs before every page. It sends visitors without a login to `/login`, and
+  when the 15-minute access token has expired it gets a new one with the refresh token.
+- `src/api/schema.d.ts` holds the API's TypeScript types. After changing the API, regenerate
+  them with `npm run gen:api` (needs `uv`, but not a running server). API calls are then
+  checked by TypeScript: `api.GET("/api/tickets/")` knows the URL, the parameters and the
+  shape of every ticket.
+
 ## Tests
 
 ```bash
@@ -111,4 +144,14 @@ backend/
     management/commands/seed_demo.py   demo data
   conftest.py               shared test data (two companies with users and tickets)
   */tests.py, test_api.py   tests (rules, and the API over HTTP)
+frontend/
+  package.json              npm packages and scripts (dev, build, typecheck, gen:api)
+  next.config.ts            Next.js settings ("/" redirects to /tickets)
+  src/proxy.ts              login check and token refresh before every page
+  src/api/                  openapi.yaml + schema.d.ts (generated), client.ts, server.ts
+  src/lib/auth.ts           getting, storing and refreshing tokens
+  src/app/login/            the login page
+  src/app/auth/             login and logout route handlers
+  src/app/(app)/            logged-in pages: the app shell (layout.tsx) and /tickets
+  src/components/badges.tsx status, priority and SLA labels
 ```

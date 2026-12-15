@@ -1,0 +1,954 @@
+openapi: 3.0.3
+info:
+  title: DeskFlow API
+  version: 1.0.0
+  description: Multi-tenant IT service desk. Every endpoint only returns your own
+    company's data.
+paths:
+  /api/auth/token/:
+    post:
+      operationId: auth_token_create
+      description: |-
+        Takes a set of user credentials and returns an access and refresh JSON web
+        token pair to prove the authentication of those credentials.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPairRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPairRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPairRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenObtainPair'
+          description: ''
+  /api/auth/token/refresh/:
+    post:
+      operationId: auth_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/me/:
+    get:
+      operationId: me_retrieve
+      description: GET /api/me/ - the logged-in user, their company and role.
+      tags:
+      - me
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+  /api/sla-policies/:
+    get:
+      operationId: sla_policies_list
+      description: /api/sla-policies/ and /api/sla-policies/<priority>/ - agents read,
+        admins change.
+      tags:
+      - sla
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SLAPolicy'
+          description: ''
+    post:
+      operationId: sla_policies_create
+      description: /api/sla-policies/ and /api/sla-policies/<priority>/ - agents read,
+        admins change.
+      tags:
+      - sla
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SLAPolicyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SLAPolicyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SLAPolicyRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SLAPolicy'
+          description: ''
+  /api/sla-policies/{priority}/:
+    get:
+      operationId: sla_policies_retrieve
+      description: /api/sla-policies/ and /api/sla-policies/<priority>/ - agents read,
+        admins change.
+      parameters:
+      - in: path
+        name: priority
+        schema:
+          enum:
+          - low
+          - medium
+          - high
+          - urgent
+          type: string
+          description: |-
+            * `low` - Low
+            * `medium` - Medium
+            * `high` - High
+            * `urgent` - Urgent
+        required: true
+      tags:
+      - sla
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SLAPolicy'
+          description: ''
+    put:
+      operationId: sla_policies_update
+      description: /api/sla-policies/ and /api/sla-policies/<priority>/ - agents read,
+        admins change.
+      parameters:
+      - in: path
+        name: priority
+        schema:
+          enum:
+          - low
+          - medium
+          - high
+          - urgent
+          type: string
+          description: |-
+            * `low` - Low
+            * `medium` - Medium
+            * `high` - High
+            * `urgent` - Urgent
+        required: true
+      tags:
+      - sla
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SLAPolicyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SLAPolicyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SLAPolicyRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SLAPolicy'
+          description: ''
+    patch:
+      operationId: sla_policies_partial_update
+      description: /api/sla-policies/ and /api/sla-policies/<priority>/ - agents read,
+        admins change.
+      parameters:
+      - in: path
+        name: priority
+        schema:
+          enum:
+          - low
+          - medium
+          - high
+          - urgent
+          type: string
+          description: |-
+            * `low` - Low
+            * `medium` - Medium
+            * `high` - High
+            * `urgent` - Urgent
+        required: true
+      tags:
+      - sla
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedSLAPolicyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedSLAPolicyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedSLAPolicyRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SLAPolicy'
+          description: ''
+    delete:
+      operationId: sla_policies_destroy
+      description: /api/sla-policies/ and /api/sla-policies/<priority>/ - agents read,
+        admins change.
+      parameters:
+      - in: path
+        name: priority
+        schema:
+          enum:
+          - low
+          - medium
+          - high
+          - urgent
+          type: string
+          description: |-
+            * `low` - Low
+            * `medium` - Medium
+            * `high` - High
+            * `urgent` - Urgent
+        required: true
+      tags:
+      - sla
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/tickets/:
+    get:
+      operationId: tickets_list
+      description: |-
+        /api/tickets/ (list, create) and /api/tickets/<number>/ (read, partial update).
+
+        No DELETE (tickets are closed, not deleted) and no PUT (send only the fields you change).
+      parameters:
+      - in: query
+        name: assignee
+        schema:
+          type: string
+        description: A user id, "me" or "none"
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: priority
+        schema:
+          type: string
+          enum:
+          - high
+          - low
+          - medium
+          - urgent
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Text contained in the title or description
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - closed
+          - in_progress
+          - open
+          - resolved
+          - waiting
+        description: Only tickets with this status
+      tags:
+      - tickets
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTicketList'
+          description: ''
+    post:
+      operationId: tickets_create
+      description: |-
+        /api/tickets/ (list, create) and /api/tickets/<number>/ (read, partial update).
+
+        No DELETE (tickets are closed, not deleted) and no PUT (send only the fields you change).
+      tags:
+      - tickets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TicketRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TicketRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+          description: ''
+  /api/tickets/{number}/:
+    get:
+      operationId: tickets_retrieve
+      description: |-
+        /api/tickets/ (list, create) and /api/tickets/<number>/ (read, partial update).
+
+        No DELETE (tickets are closed, not deleted) and no PUT (send only the fields you change).
+      parameters:
+      - in: path
+        name: number
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - tickets
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+          description: ''
+    patch:
+      operationId: tickets_partial_update
+      description: |-
+        /api/tickets/ (list, create) and /api/tickets/<number>/ (read, partial update).
+
+        No DELETE (tickets are closed, not deleted) and no PUT (send only the fields you change).
+      parameters:
+      - in: path
+        name: number
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - tickets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTicketRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedTicketRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedTicketRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+          description: ''
+  /api/tickets/{number}/comments/:
+    get:
+      operationId: tickets_comments_list
+      description: /api/tickets/<number>/comments/ - read and add replies. Requesters
+        never see internal notes.
+      parameters:
+      - in: path
+        name: number
+        schema:
+          type: integer
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - tickets
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCommentList'
+          description: ''
+    post:
+      operationId: tickets_comments_create
+      description: /api/tickets/<number>/comments/ - read and add replies. Requesters
+        never see internal notes.
+      parameters:
+      - in: path
+        name: number
+        schema:
+          type: integer
+        required: true
+      tags:
+      - tickets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CommentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CommentRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+          description: ''
+  /api/users/:
+    get:
+      operationId: users_list
+      description: GET /api/users/ - colleagues in your company (agents/admins only),
+        e.g. to pick an assignee.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - users
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUserSummaryList'
+          description: ''
+  /api/users/{id}/:
+    get:
+      operationId: users_retrieve
+      description: GET /api/users/ - colleagues in your company (agents/admins only),
+        e.g. to pick an assignee.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this user.
+        required: true
+      tags:
+      - users
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+          description: ''
+components:
+  schemas:
+    Comment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        author:
+          allOf:
+          - $ref: '#/components/schemas/UserSummary'
+          readOnly: true
+        body:
+          type: string
+        is_internal:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - author
+      - body
+      - created_at
+      - id
+    CommentRequest:
+      type: object
+      properties:
+        body:
+          type: string
+          minLength: 1
+        is_internal:
+          type: boolean
+      required:
+      - body
+    Me:
+      type: object
+      description: 'GET /api/me/: who is logged in, which company, which role.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Email address
+        first_name:
+          type: string
+          readOnly: true
+        last_name:
+          type: string
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        tenant:
+          allOf:
+          - $ref: '#/components/schemas/Tenant'
+          readOnly: true
+      required:
+      - email
+      - first_name
+      - id
+      - last_name
+      - role
+      - tenant
+      - username
+    PaginatedCommentList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Comment'
+    PaginatedTicketList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ticket'
+    PaginatedUserSummaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSummary'
+    PatchedSLAPolicyRequest:
+      type: object
+      properties:
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+        first_response_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        resolution_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+    PatchedTicketRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+        assignee_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+    PriorityEnum:
+      enum:
+      - low
+      - medium
+      - high
+      - urgent
+      type: string
+      description: |-
+        * `low` - Low
+        * `medium` - Medium
+        * `high` - High
+        * `urgent` - Urgent
+    RoleEnum:
+      enum:
+      - admin
+      - agent
+      - requester
+      type: string
+      description: |-
+        * `admin` - Admin
+        * `agent` - Agent
+        * `requester` - Requester
+    SLAPolicy:
+      type: object
+      properties:
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+        first_response_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        resolution_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+      required:
+      - first_response_minutes
+      - priority
+      - resolution_minutes
+    SLAPolicyRequest:
+      type: object
+      properties:
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+        first_response_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        resolution_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+      required:
+      - first_response_minutes
+      - priority
+      - resolution_minutes
+    SLAStateEnum:
+      enum:
+      - no_sla
+      - on_track
+      - met
+      - breached
+      type: string
+      description: |-
+        * `no_sla` - No SLA
+        * `on_track` - On track
+        * `met` - Met
+        * `breached` - Breached
+    StatusEnum:
+      enum:
+      - open
+      - in_progress
+      - waiting
+      - resolved
+      - closed
+      type: string
+      description: |-
+        * `open` - Open
+        * `in_progress` - In progress
+        * `waiting` - Waiting on requester
+        * `resolved` - Resolved
+        * `closed` - Closed
+    Tenant:
+      type: object
+      properties:
+        name:
+          type: string
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+      required:
+      - name
+      - slug
+    Ticket:
+      type: object
+      properties:
+        number:
+          type: integer
+          readOnly: true
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+        requester:
+          allOf:
+          - $ref: '#/components/schemas/UserSummary'
+          readOnly: true
+        assignee:
+          allOf:
+          - $ref: '#/components/schemas/UserSummary'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        first_response_due:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        first_responded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        first_response_sla:
+          allOf:
+          - $ref: '#/components/schemas/SLAStateEnum'
+          readOnly: true
+        resolution_due:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        resolved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        resolution_sla:
+          allOf:
+          - $ref: '#/components/schemas/SLAStateEnum'
+          readOnly: true
+      required:
+      - assignee
+      - created_at
+      - first_responded_at
+      - first_response_due
+      - first_response_sla
+      - number
+      - requester
+      - resolution_due
+      - resolution_sla
+      - resolved_at
+      - title
+      - updated_at
+    TicketRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+        assignee_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+      required:
+      - title
+    TokenObtainPair:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - refresh
+    TokenObtainPairRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
+      - username
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    TokenRefreshRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+      required:
+      - refresh
+    UserSummary:
+      type: object
+      description: A small view of a user, embedded in tickets and comments. No email,
+        no tenant details.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+        first_name:
+          type: string
+          readOnly: true
+        last_name:
+          type: string
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+      required:
+      - first_name
+      - id
+      - last_name
+      - role
+      - username
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
