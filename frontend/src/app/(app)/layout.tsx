@@ -25,9 +25,11 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <nav className="w-48 border-r border-gray-200 bg-gray-50 p-4">
           <ul className="space-y-1 text-sm">
             <li><Link href="/tickets" className="block rounded-md px-3 py-2 font-medium hover:bg-gray-200">Tickets</Link></li>
+            <li><Link href="/tickets/new" className="block rounded-md px-3 py-2 font-medium hover:bg-gray-200">New ticket</Link></li>
           </ul>
         </nav>
-        <main className="flex-1 bg-white p-6">{children}</main>
+        {/* min-w-0: lets wide content (the board) scroll inside main instead of stretching the page */}
+        <main className="min-w-0 flex-1 bg-white p-6">{children}</main>
       </div>
     </div>
   );

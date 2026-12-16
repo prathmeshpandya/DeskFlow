@@ -358,8 +358,8 @@ paths:
       - in: path
         name: number
         schema:
-          type: string
-          pattern: ^\d+$
+          type: integer
+        description: The ticket's number in your company
         required: true
       tags:
       - tickets
@@ -382,8 +382,8 @@ paths:
       - in: path
         name: number
         schema:
-          type: string
-          pattern: ^\d+$
+          type: integer
+        description: The ticket's number in your company
         required: true
       tags:
       - tickets

@@ -23,8 +23,17 @@ TICKET_FILTERS = [
 ]
 
 
+# The URL's ticket number is an integer. Saying so here makes the generated TypeScript type
+# `number` too (the router alone would describe it as a string).
+TICKET_NUMBER = OpenApiParameter("number", int, OpenApiParameter.PATH, description="The ticket's number in your company")
+
+
 @extend_schema(tags=["tickets"])
-@extend_schema_view(list=extend_schema(parameters=TICKET_FILTERS))
+@extend_schema_view(
+    list=extend_schema(parameters=TICKET_FILTERS),
+    retrieve=extend_schema(parameters=[TICKET_NUMBER]),
+    partial_update=extend_schema(parameters=[TICKET_NUMBER]),
+)
 class TicketViewSet(viewsets.ModelViewSet):
     """/api/tickets/ (list, create) and /api/tickets/<number>/ (read, partial update).
 

@@ -98,6 +98,20 @@ stops the resolution clock, and reopening it starts the clock again.
 
 ## Frontend
 
+`/tickets` is a Kanban board with one column per status. Agents and admins drag a card to another
+column to change its status; the card moves straight away, and goes back with a message if the
+API refuses. Requesters see the same board with only their own tickets and can't drag. The
+filters (search, priority, assignee) are part of the URL, so a filtered board can be bookmarked.
+
+`/tickets/<number>` shows a ticket, its SLA deadlines and the conversation. Agents and admins can
+reply, write internal notes (highlighted, and never sent to requesters), and change the status,
+priority and assignee. Requesters can reply and edit their ticket's title and description.
+`/tickets/new` opens a ticket.
+
+Changes go through Server Actions in `src/app/(app)/tickets/actions.ts`: functions that the forms
+and the board call directly, which run on the Next.js server and call the API with the user's
+token. They don't decide what's allowed; the API checks the login, company and role every time.
+
 The browser only talks to Next.js. Next.js talks to Django on the server, so the API's login
 tokens never reach page JavaScript:
 
@@ -152,6 +166,12 @@ frontend/
   src/lib/auth.ts           getting, storing and refreshing tokens
   src/app/login/            the login page
   src/app/auth/             login and logout route handlers
-  src/app/(app)/            logged-in pages: the app shell (layout.tsx) and /tickets
+  src/app/(app)/            logged-in pages: the app shell (layout.tsx), error page
+    tickets/page.tsx          the board (filters + kanban-board.tsx)
+    tickets/[number]/         one ticket
+    tickets/new/              the new-ticket page
+    tickets/actions.ts        Server Actions: move, update, reply, create
+    tickets/forms.tsx         the forms that call them
+  src/lib/ticket-meta.ts    statuses, priorities and labels (shared by server and browser)
   src/components/badges.tsx status, priority and SLA labels
 ```

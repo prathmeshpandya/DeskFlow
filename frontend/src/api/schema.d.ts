@@ -667,7 +667,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                number: string;
+                /** @description The ticket's number in your company */
+                number: number;
             };
             cookie?: never;
         };
@@ -688,7 +689,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                number: string;
+                /** @description The ticket's number in your company */
+                number: number;
             };
             cookie?: never;
         };

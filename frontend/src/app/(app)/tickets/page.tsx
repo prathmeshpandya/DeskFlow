@@ -1,68 +1,97 @@
-// /tickets: the logged-in user's tickets. Django decides which ones (Day 2's visible_to), so a
-// requester sees their own and an agent sees the whole company's. The full board comes on Day 5.
+// /tickets: the Kanban board. Django decides which tickets appear (Day 2's visible_to): a
+// requester sees their own, an agent the whole company's. Filters live in the URL
+// (?assignee=me&priority=urgent&search=vpn), so a filtered board can be bookmarked or shared.
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
-import { getApi, type Ticket } from "@/api/server";
-import { PriorityLabel, SLABadge, StatusBadge } from "@/components/badges";
+import { getCurrentUser, isStaff, listTickets, type TicketFilters } from "@/api/server";
+import { PRIORITIES, PRIORITY_LABEL, type TicketPriority } from "@/lib/ticket-meta";
+
+import { KanbanBoard } from "./kanban-board";
 
 export const metadata: Metadata = { title: "Tickets · DeskFlow" };
 
-export default function TicketsPage() {
+export default function TicketsPage({ searchParams }: PageProps<"/tickets">) {
   return (
     <>
-      <h1 className="mb-4 text-xl font-semibold">Tickets</h1>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-xl font-semibold">Tickets</h1>
+        <Link href="/tickets/new" className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
+          New ticket
+        </Link>
+      </div>
+      {/* The filters come from the URL and the tickets from Django: both are only known when a
+          request arrives, so this part streams in behind Suspense. */}
       <Suspense fallback={<p className="text-sm text-gray-500">Loading tickets…</p>}>
-        <TicketTable />
+        <Board searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function TicketTable() {
-  const api = await getApi();
-  const { data, error } = await api.GET("/api/tickets/");
-  if (error || !data) {
-    return <p className="text-sm text-red-600">Couldn&apos;t load tickets. Is the Django server running?</p>;
-  }
-  if (data.results.length === 0) {
-    return <p className="text-sm text-gray-500">No tickets yet.</p>;
-  }
+function first(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
+async function Board({ searchParams }: { searchParams: PageProps<"/tickets">["searchParams"] }) {
+  const params = await searchParams;
+  const me = await getCurrentUser();
+
+  const search = first(params.search);
+  const priority = first(params.priority);
+  const assignee = first(params.assignee);
+  const filters: TicketFilters = {};
+  if (search) filters.search = search;
+  if (PRIORITIES.includes(priority as TicketPriority)) filters.priority = priority as TicketPriority;
+  if (["me", "none"].includes(assignee)) filters.assignee = assignee;
+
+  const tickets = await listTickets(filters);
+  const staff = isStaff(me);
 
   return (
-    <table className="w-full text-left text-sm">
-      <thead className="border-b border-gray-200 text-xs uppercase text-gray-500">
-        <tr>
-          <th className="py-2 pr-4">#</th>
-          <th className="py-2 pr-4">Title</th>
-          <th className="py-2 pr-4">Status</th>
-          <th className="py-2 pr-4">Priority</th>
-          <th className="py-2 pr-4">Assignee</th>
-          <th className="py-2 pr-4">First response</th>
-          <th className="py-2">Resolution</th>
-        </tr>
-      </thead>
-      <tbody>
-        {data.results.map((ticket) => <TicketRow key={ticket.number} ticket={ticket} />)}
-      </tbody>
-    </table>
+    <>
+      <FilterBar search={search} priority={priority} assignee={assignee} showAssignee={staff} />
+      <div className="overflow-x-auto pb-2">
+        <KanbanBoard tickets={tickets} canDrag={staff} />
+      </div>
+      {!staff && <p className="mt-3 text-xs text-gray-500">Only IT staff can move tickets between columns.</p>}
+    </>
   );
 }
 
-function TicketRow({ ticket }: { ticket: Ticket }) {
+/** A plain GET form: submitting it just changes the URL's ?query, so it works without JavaScript. */
+function FilterBar({ search, priority, assignee, showAssignee }: {
+  search: string; priority: string; assignee: string; showAssignee: boolean;
+}) {
+  const field = "rounded-md border border-gray-300 px-2 py-1.5 text-sm";
   return (
-    <tr className="border-b border-gray-100">
-      <td className="py-2 pr-4 text-gray-500">{ticket.number}</td>
-      <td className="py-2 pr-4 font-medium">{ticket.title}</td>
-      <td className="py-2 pr-4"><StatusBadge status={ticket.status ?? "open"} /></td>
-      <td className="py-2 pr-4"><PriorityLabel priority={ticket.priority ?? "medium"} /></td>
-      <td className="py-2 pr-4">{ticket.assignee?.username ?? <span className="text-gray-400">Unassigned</span>}</td>
-      <td className="py-2 pr-4"><SLABadge state={ticket.first_response_sla} title={due(ticket.first_response_due)} /></td>
-      <td className="py-2"><SLABadge state={ticket.resolution_sla} title={due(ticket.resolution_due)} /></td>
-    </tr>
+    <form method="get" className="mb-4 flex flex-wrap items-end gap-3" role="search">
+      <label className="flex flex-col text-xs font-medium text-gray-600">
+        Search
+        <input name="search" defaultValue={search} placeholder="Title or description" className={field} />
+      </label>
+      <label className="flex flex-col text-xs font-medium text-gray-600">
+        Priority
+        <select name="priority" defaultValue={priority} className={field}>
+          <option value="">Any</option>
+          {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+        </select>
+      </label>
+      {showAssignee && (
+        <label className="flex flex-col text-xs font-medium text-gray-600">
+          Assignee
+          <select name="assignee" defaultValue={assignee} className={field}>
+            <option value="">Anyone</option>
+            <option value="me">Me</option>
+            <option value="none">Unassigned</option>
+          </select>
+        </label>
+      )}
+      <button className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50">Apply</button>
+      {(search || priority || assignee) && (
+        <Link href="/tickets" className="py-1.5 text-sm text-indigo-600 hover:underline">Clear</Link>
+      )}
+    </form>
   );
-}
-
-function due(iso: string | null | undefined) {
-  return iso ? `Due ${new Date(iso).toLocaleString("en-GB", { timeZone: "UTC" })} UTC` : "No deadline";
 }
