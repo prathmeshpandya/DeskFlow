@@ -11,6 +11,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from accounts import permissions as perms
 from accounts.models import User
+from tickets import notifications
 from accounts.serializers import UserSummarySerializer
 from tickets.models import Comment, SLAPolicy, SLAState, Ticket
 
@@ -69,6 +70,9 @@ class TicketSerializer(serializers.ModelSerializer):
         # Staff may log an already-fixed issue as "resolved": that stamps resolved_at too.
         ticket.record_status_change(previous_status=Ticket.Status.OPEN)
         ticket.save()  # assigns the number and SLA deadlines (see Ticket.save)
+        notifications.ticket_created(ticket, actor=user)
+        if ticket.assignee is not None:
+            notifications.ticket_assigned(ticket, actor=user)
         return ticket
 
     @transaction.atomic
@@ -86,6 +90,8 @@ class TicketSerializer(serializers.ModelSerializer):
         if "status" in changed:
             ticket.record_status_change(previous_status)
         ticket.save()
+        if "assignee" in changed:
+            notifications.ticket_assigned(ticket, actor=user)
         return ticket
 
 

@@ -1,0 +1,16 @@
+{% autoescape off %}Hi {{ recipient.first_name|default:recipient.username }},
+
+{{ intro }}
+
+#{{ ticket.number }} {{ ticket.title }}
+Status: {{ ticket.get_status_display }} · Priority: {{ ticket.get_priority_display }}
+{% if message %}
+{{ author }} wrote:
+{{ message }}
+{% endif %}
+View the ticket: {{ ticket_url }}
+
+--
+DeskFlow · {{ ticket.tenant.name }} service desk
+You get this email because of your role on this ticket.
+{% endautoescape %}

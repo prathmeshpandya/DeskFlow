@@ -169,6 +169,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tickets/changes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description /api/tickets/changes/ - a short "version" of everything this user can see.
+         *
+         *     The frontend asks every few seconds and reloads only when the version changes, which is
+         *     much cheaper than downloading every ticket each time. It changes when any visible ticket
+         *     is created or updated, or when a visible comment is added.
+         */
+        get: operations["tickets_changes_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/": {
         parameters: {
             query?: never;
@@ -359,6 +382,9 @@ export interface components {
             /** Format: date-time */
             readonly resolved_at: string | null;
             readonly resolution_sla: components["schemas"]["SLAStateEnum"];
+        };
+        TicketChanges: {
+            version: string;
         };
         TicketRequest: {
             title: string;
@@ -759,6 +785,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Comment"];
+                };
+            };
+        };
+    };
+    tickets_changes_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketChanges"];
                 };
             };
         };

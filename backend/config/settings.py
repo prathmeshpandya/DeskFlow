@@ -149,11 +149,25 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
+# Django 6.1 configures email with MAILERS (it replaces the older EMAIL_HOST/EMAIL_PORT settings).
+# In development, mail goes to Mailpit (docker-compose.yml), which shows it at localhost:8025.
 MAILERS = {
     'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+        'OPTIONS': {
+            'host': os.environ.get('EMAIL_HOST', '127.0.0.1'),
+            'port': int(os.environ.get('EMAIL_PORT', '1025')),
+            'username': os.environ.get('EMAIL_HOST_USER', ''),
+            'password': os.environ.get('EMAIL_HOST_PASSWORD', ''),
+            'use_tls': os.environ.get('EMAIL_USE_TLS', 'false').lower() == 'true',
+            'timeout': 10,  # seconds; never let a slow mail server hang a request
+        },
     },
 }
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'DeskFlow <support@deskflow.local>')
+
+# Where the frontend runs, for links inside emails ("View ticket #3").
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000').rstrip('/')
 
 
 # ---- API (Django REST Framework) ---------------------------------------------------------------

@@ -14,7 +14,7 @@ You need Docker Desktop (running), uv and Node.js 20 or newer.
 
 ```bash
 cp .env.example .env                      # then set a password and a secret key in .env
-docker compose up -d                      # start PostgreSQL
+docker compose up -d                      # start PostgreSQL and Mailpit
 cd backend
 uv sync                                   # create .venv and install packages
 uv run python manage.py migrate           # create the tables
@@ -33,7 +33,8 @@ npm run dev                               # http://localhost:3000
 Open http://localhost:3000 (not 127.0.0.1: the dev server only serves its scripts to
 localhost) and log in as `acme-alice` (a requester) or `acme-agent-1` (an agent).
 
-The API docs are at `/api/docs/` on port 8000. The Django admin is at `/admin/`; log in there as `platform-admin`. The demo passwords are in
+The API docs are at `/api/docs/` on port 8000. Emails sent in development are caught by Mailpit
+and shown at http://localhost:8025. The Django admin is at `/admin/`; log in there as `platform-admin`. The demo passwords are in
 `backend/tickets/management/commands/seed_demo.py`. That command only runs when
 `DJANGO_DEBUG=true`, so the demo accounts never end up on a real server.
 
@@ -132,6 +133,27 @@ browser ──► Next.js (localhost:3000) ──► Django API (127.0.0.1:8000)
   checked by TypeScript: `api.GET("/api/tickets/")` knows the URL, the parameters and the
   shape of every ticket.
 
+## Notifications and live updates
+
+Email is sent for three events:
+
+| Event | Who gets an email |
+|---|---|
+| New ticket | the company's agents and admins, plus a confirmation to the requester |
+| Public reply | from staff: the requester. From the requester: the assignee, or all agents and admins if nobody is assigned |
+| Assignment | the new assignee, unless they assigned the ticket to themselves |
+
+Internal notes never send email, and nobody is emailed about their own action. Emails are
+queued with `transaction.on_commit`, so they only go out once the change is saved, and a mail
+server problem is logged without failing the request. The rules are in
+`backend/tickets/notifications.py` and the text and HTML templates in
+`backend/tickets/templates/tickets/email/`.
+
+Open pages update by themselves. Every 10 seconds, while the tab is visible, the page asks
+`/live/version` for a fingerprint of the tickets and comments the user can see (from
+`GET /api/tickets/changes/`) and reloads its data only if that changed. The dot next to the
+user's name shows whether this is working.
+
 ## Tests
 
 ```bash
@@ -145,7 +167,7 @@ so your demo data isn't touched.
 ## Project structure
 
 ```
-docker-compose.yml     PostgreSQL 17 for local development
+docker-compose.yml     PostgreSQL 17 and Mailpit for local development
 .env.example           settings template; copy to .env (never committed)
 backend/
   pyproject.toml, uv.lock   Python packages
@@ -154,7 +176,8 @@ backend/
   config/urls.py            all URLs, including the API routes
   tenants/                  Tenant model, TenantScopedQuerySet (visible_to)
   accounts/                 User model, permissions.py (role rules), the /me and /users views
-  tickets/                  SLAPolicy, Ticket and Comment models, their serializers and views
+  tickets/                  SLAPolicy, Ticket and Comment models, their serializers and views,
+                            notifications.py and the email templates
     management/commands/seed_demo.py   demo data
   conftest.py               shared test data (two companies with users and tickets)
   */tests.py, test_api.py   tests (rules, and the API over HTTP)
@@ -173,5 +196,6 @@ frontend/
     tickets/actions.ts        Server Actions: move, update, reply, create
     tickets/forms.tsx         the forms that call them
   src/lib/ticket-meta.ts    statuses, priorities and labels (shared by server and browser)
-  src/components/badges.tsx status, priority and SLA labels
+  src/app/live/version/     the fingerprint the browser polls for live updates
+  src/components/           badges.tsx (labels), live-updates.tsx (polling)
 ```

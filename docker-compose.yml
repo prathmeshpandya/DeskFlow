@@ -22,5 +22,14 @@ services:
       timeout: 3s
       retries: 10
 
+  mail:
+    # Mailpit: a fake mail server for development. Django sends real emails to it (SMTP on port
+    # 1025), and it keeps them in an inbox you can read at http://localhost:8025 instead of
+    # delivering them. Nothing leaves your computer.
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"   # SMTP: where Django sends mail
+      - "127.0.0.1:8025:8025"   # web inbox
+
 volumes:
   pgdata:

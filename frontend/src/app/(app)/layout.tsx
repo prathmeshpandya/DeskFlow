@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { getCurrentUser } from "@/api/server";
+import { LiveUpdates } from "@/components/live-updates";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -11,6 +12,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <header className="flex items-center justify-between border-b border-gray-200 bg-white px-6 py-3">
         <Link href="/tickets" className="text-lg font-semibold">DeskFlow</Link>
         <div className="flex items-center gap-4">
+          <LiveUpdates />
           {/* Reading the user needs the request's cookies, so it streams in behind Suspense
               while the rest of the shell shows immediately. */}
           <Suspense fallback={<span className="text-sm text-gray-400">Loading…</span>}>

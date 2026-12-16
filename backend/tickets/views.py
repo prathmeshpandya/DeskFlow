@@ -4,14 +4,17 @@ Every view starts its queryset from visible_to(request.user). A ticket the user 
 is therefore simply "not found" (404), which also hides whether it exists at all.
 """
 
-from django.db.models import Q
+from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import generics, viewsets
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view, inline_serializer
+from rest_framework import generics, serializers, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.response import Response
 
 from accounts import permissions as perms
 from accounts.permissions import SLAPolicyPermission, TicketPermission
+from tickets import notifications
 from tickets.models import Comment, SLAPolicy, Ticket
 from tickets.serializers import CommentSerializer, SLAPolicySerializer, TicketSerializer
 
@@ -67,6 +70,26 @@ class TicketViewSet(viewsets.ModelViewSet):
             tickets = tickets.filter(Q(title__icontains=search) | Q(description__icontains=search))
         return tickets
 
+    @extend_schema(responses=inline_serializer("TicketChanges", {"version": serializers.CharField()}))
+    @action(detail=False, methods=["get"])
+    def changes(self, request):
+        """/api/tickets/changes/ - a short "version" of everything this user can see.
+
+        The frontend asks every few seconds and reloads only when the version changes, which is
+        much cheaper than downloading every ticket each time. It changes when any visible ticket
+        is created or updated, or when a visible comment is added.
+        """
+        tickets = Ticket.objects.visible_to(request.user)
+        ticket_stats = tickets.aggregate(latest=Max("updated_at"), count=Count("id"))
+        comments = Comment.objects.filter(ticket__in=tickets)
+        if not request.user.is_agent_or_admin:
+            comments = comments.filter(is_internal=False)  # a new internal note isn't news to a requester
+        comment_stats = comments.aggregate(latest=Max("created_at"), count=Count("id"))
+        version = "|".join(str(value) for value in (
+            ticket_stats["latest"], ticket_stats["count"], comment_stats["latest"], comment_stats["count"],
+        ))
+        return Response({"version": version})
+
 
 @extend_schema(tags=["tickets"])
 class TicketCommentList(generics.ListCreateAPIView):
@@ -92,10 +115,11 @@ class TicketCommentList(generics.ListCreateAPIView):
         is_internal = serializer.validated_data.get("is_internal", False)
         if not perms.can_comment(user, ticket, is_internal):
             raise PermissionDenied("Only agents and admins can write internal notes.")
-        serializer.save(ticket=ticket, author=user)
+        comment = serializer.save(ticket=ticket, author=user)
         # SLA: the first PUBLIC reply from staff is the "first response" the customer was promised.
         if user.is_agent_or_admin and not is_internal:
             ticket.record_first_response()
+        notifications.comment_added(comment)
 
 
 @extend_schema(tags=["sla"])

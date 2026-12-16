@@ -31,7 +31,9 @@ def globex(db):
 
 
 def make_user(username, tenant, role):
-    return User.objects.create_user(username=username, password="test-pass", tenant=tenant, role=role)
+    return User.objects.create_user(
+        username=username, password="test-pass", tenant=tenant, role=role, email=f"{username}@example.com",
+    )
 
 
 @pytest.fixture

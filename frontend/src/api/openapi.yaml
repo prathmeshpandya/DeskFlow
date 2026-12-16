@@ -468,6 +468,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/Comment'
           description: ''
+  /api/tickets/changes/:
+    get:
+      operationId: tickets_changes_retrieve
+      description: |-
+        /api/tickets/changes/ - a short "version" of everything this user can see.
+
+        The frontend asks every few seconds and reloads only when the version changes, which is
+        much cheaper than downloading every ticket each time. It changes when any visible ticket
+        is created or updated, or when a visible comment is added.
+      tags:
+      - tickets
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketChanges'
+          description: ''
   /api/users/:
     get:
       operationId: users_list
@@ -854,6 +874,13 @@ components:
       - resolved_at
       - title
       - updated_at
+    TicketChanges:
+      type: object
+      properties:
+        version:
+          type: string
+      required:
+      - version
     TicketRequest:
       type: object
       properties:

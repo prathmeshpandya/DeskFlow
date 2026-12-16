@@ -217,3 +217,28 @@ def test_sla_policy_validation(client_for, people, tickets):
 
 def test_api_docs_page_loads(client_for, people):
     assert APIClient().get("/api/schema/").status_code == 200  # public, describes the API
+
+
+# ---- Live updates: /api/tickets/changes/ -------------------------------------------------------
+
+def test_changes_version_moves_only_on_visible_changes(client_for, people, tickets):
+    def version(username):
+        return client_for(people[username]).get("/api/tickets/changes/").json()["version"]
+
+    alice_before, globex_before = version("alice"), version("globex_agent")
+
+    # An internal note on Alice's ticket: news for staff, not for Alice.
+    staff_before = version("acme_agent")
+    Comment.objects.create(ticket=tickets["alice_1"], author=people["acme_agent"], body="x", is_internal=True)
+    assert version("alice") == alice_before
+    assert version("acme_agent") != staff_before
+
+    # A public reply on Alice's ticket: news for Alice, but never for another company.
+    Comment.objects.create(ticket=tickets["alice_1"], author=people["acme_agent"], body="hi")
+    assert version("alice") != alice_before
+    assert version("globex_agent") == globex_before
+
+
+def test_changes_requires_tenant_login(client_for, people):
+    assert APIClient().get("/api/tickets/changes/").status_code == 401
+    assert client_for(people["platform"]).get("/api/tickets/changes/").status_code == 403
