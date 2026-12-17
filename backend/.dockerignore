@@ -1,0 +1,8 @@
+# Files never sent into the Docker build: local environment, caches, tests' output.
+.venv
+__pycache__/
+*.py[oc]
+.pytest_cache/
+staticfiles/
+Dockerfile
+.dockerignore

@@ -1,0 +1,32 @@
+# Render "Blueprint" for the DeskFlow API. In Render: New + -> Blueprint -> this repository.
+# Values marked `sync: false` are asked for once in Render's dashboard and never stored in Git.
+services:
+  - type: web
+    name: deskflow-api
+    runtime: docker
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    plan: free                     # 512 MB RAM; sleeps after 15 min without requests
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: checksPass  # deploy a commit only after GitHub Actions passes
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true        # Render creates a long random secret
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_ALLOWED_HOSTS
+        value: .onrender.com       # the leading dot allows deskflow-api-xxxx.onrender.com
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        sync: false                # https://<your-api>.onrender.com (for the Django admin)
+      - key: DATABASE_URL
+        sync: false                # Neon's connection string
+      - key: FRONTEND_URL
+        sync: false                # https://<your-app>.vercel.app (links in emails)
+      - key: EMAIL_BACKEND
+        value: django.core.mail.backends.console.EmailBackend  # emails go to the log only
+      - key: DESKFLOW_ALLOW_DEMO_SEED
+        value: "true"
+      - key: DESKFLOW_DEMO_PASSWORD
+        sync: false                # the public demo password you choose (10+ characters)

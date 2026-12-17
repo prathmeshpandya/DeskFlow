@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "gen:api": "npm run gen:api:schema && npm run gen:api:types",
     "gen:api:schema": "uv run --project ../backend python ../backend/manage.py spectacular --file src/api/openapi.yaml --validate",
-    "gen:api:types": "openapi-typescript src/api/openapi.yaml -o src/api/schema.d.ts"
+    "gen:api:types": "openapi-typescript src/api/openapi.yaml -o src/api/schema.d.ts",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -21,14 +23,16 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "openapi-typescript": "^7.13.0",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

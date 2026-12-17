@@ -1,5 +1,7 @@
 # DeskFlow
 
+[![ci](https://github.com/prathmeshpandya/DeskFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/prathmeshpandya/DeskFlow/actions/workflows/ci.yml)
+
 DeskFlow is an IT service desk that several companies can share. Each company (a tenant) has
 its own users and tickets and can't see anyone else's. Employees open tickets, IT agents work
 on them, and each ticket gets a response and a resolution deadline from its company's SLA.
@@ -156,24 +158,64 @@ user's name shows whether this is working.
 
 ## Tests
 
+The tests need the database container running (`docker compose up -d`).
+
 ```bash
 cd backend
-uv run pytest
+uv run pytest              # 71 API, permission, email and seed tests
+
+cd frontend
+npm test                   # unit tests of small helper functions (Vitest)
+npx playwright install chromium   # once: the browser Playwright drives
+npm run test:e2e           # end-to-end tests in a real browser (Playwright)
 ```
 
-The tests need the PostgreSQL container running. They use a separate `test_deskflow` database,
-so your demo data isn't touched.
+The backend tests use a separate `test_deskflow` database. The end-to-end tests start Django and
+Next.js themselves and reset the demo data first, so they log in as the demo users, drag cards,
+post replies and check what each role can see.
+
+GitHub Actions runs all of this on every push (`.github/workflows/ci.yml`), plus Django's
+production settings check and a production build of the frontend.
+
+## Deploying
+
+The live setup uses three free services:
+
+| Part | Service | Config |
+|---|---|---|
+| Database | Neon (PostgreSQL) | its connection string goes into `DATABASE_URL` |
+| API | Render, from `backend/Dockerfile` | `render.yaml` |
+| Frontend | Vercel | root directory `frontend`, environment variable `DJANGO_API_URL` |
+
+1. Neon: create a project and copy its connection string (`postgresql://…?sslmode=require`).
+2. Render: New → Blueprint → this repository. Fill in `DATABASE_URL`, a demo password
+   (`DESKFLOW_DEMO_PASSWORD`, 10+ characters), and for now `FRONTEND_URL` and
+   `DJANGO_CSRF_TRUSTED_ORIGINS` can be placeholders. On start the API applies migrations and
+   loads the demo data.
+3. Vercel: import the repository, set the root directory to `frontend` and
+   `DJANGO_API_URL` to the Render URL.
+4. Back in Render, set `FRONTEND_URL` to the Vercel URL and `DJANGO_CSRF_TRUSTED_ORIGINS` to the
+   Render URL.
+
+In production, `DEBUG` is off, HTTPS is enforced, the admin's files are served by WhiteNoise, and
+emails are written to the API's log instead of being sent. The demo data is only loaded because
+`DESKFLOW_ALLOW_DEMO_SEED=true`; it uses its own password and never creates a Django admin
+account. Render's free plan sleeps after 15 minutes without requests, so the first page after a
+pause takes about a minute.
 
 ## Project structure
 
 ```
 docker-compose.yml     PostgreSQL 17 and Mailpit for local development
+render.yaml            the API's Render settings
+.github/workflows/     CI: backend tests, frontend checks and end-to-end tests
 .env.example           settings template; copy to .env (never committed)
 backend/
   pyproject.toml, uv.lock   Python packages
   manage.py                 Django's command-line entry point
+  Dockerfile, start.sh      the production image: migrate, optional demo data, gunicorn
   config/settings.py        settings; reads .env
-  config/urls.py            all URLs, including the API routes
+  config/urls.py            all URLs, including the API routes; views.py has /api/health/
   tenants/                  Tenant model, TenantScopedQuerySet (visible_to)
   accounts/                 User model, permissions.py (role rules), the /me and /users views
   tickets/                  SLAPolicy, Ticket and Comment models, their serializers and views,
@@ -182,7 +224,9 @@ backend/
   conftest.py               shared test data (two companies with users and tickets)
   */tests.py, test_api.py   tests (rules, and the API over HTTP)
 frontend/
-  package.json              npm packages and scripts (dev, build, typecheck, gen:api)
+  package.json              npm packages and scripts (dev, build, typecheck, test, test:e2e, gen:api)
+  e2e/                      Playwright end-to-end tests
+  vitest.config.mts, playwright.config.ts   test settings
   next.config.ts            Next.js settings ("/" redirects to /tickets)
   src/proxy.ts              login check and token refresh before every page
   src/api/                  openapi.yaml + schema.d.ts (generated), client.ts, server.ts

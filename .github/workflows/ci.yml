@@ -1,0 +1,115 @@
+# GitHub Actions: on every push and pull request, GitHub starts fresh Linux machines and runs
+# all of DeskFlow's checks. Render only deploys a commit once these pass (render.yaml).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+# Settings shared by the jobs that need Django and a database. These are throwaway values for
+# a temporary CI database, not real secrets.
+env:
+  POSTGRES_DB: deskflow
+  POSTGRES_USER: deskflow
+  POSTGRES_PASSWORD: ci-only-password
+  POSTGRES_HOST: 127.0.0.1
+  POSTGRES_PORT: "5432"
+  DJANGO_SECRET_KEY: ci-only-secret-key-not-used-anywhere-else-0123456789
+  DJANGO_DEBUG: "true"
+  EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      # A PostgreSQL 17 container that lives for the length of this job.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: deskflow
+          POSTGRES_USER: deskflow
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U deskflow" --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.10.8"
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked
+      - name: Tests
+        run: uv run pytest
+      - name: Production settings check
+        run: uv run python manage.py check --deploy --fail-level WARNING
+        env:
+          DJANGO_DEBUG: "false"
+          EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci   # exactly the versions in package-lock.json
+      - name: Type check
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: deskflow
+          POSTGRES_USER: deskflow
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U deskflow" --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.10.8"
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install backend
+        run: uv sync --locked --project ../backend
+      - name: Install frontend and the browser
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npx playwright test   # starts Django and Next.js itself (playwright.config.ts)
+      - name: Keep the report if something failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7

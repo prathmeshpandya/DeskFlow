@@ -14,6 +14,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+import dj_database_url
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -94,19 +95,27 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-# PostgreSQL, started by docker-compose.yml. Connection details come from .env.
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.environ["POSTGRES_DB"],
-        'USER': os.environ["POSTGRES_USER"],
-        'PASSWORD': os.environ["POSTGRES_PASSWORD"],
-        'HOST': os.environ.get("POSTGRES_HOST", "127.0.0.1"),
-        'PORT': os.environ.get("POSTGRES_PORT", "5432"),
-        # Reuse a connection for 60 s instead of opening a new one on every request.
-        'CONN_MAX_AGE': 60,
+# PostgreSQL. In production, hosts like Neon give one connection string, DATABASE_URL
+# ("postgresql://user:password@host/db?sslmode=require"). Locally, the separate POSTGRES_* values
+# from .env point at the docker-compose database.
+if os.environ.get("DATABASE_URL"):
+    DATABASES = {
+        # conn_max_age: reuse a connection for 60 s instead of opening one per request.
+        # conn_health_checks: test a reused connection first (cloud databases close idle ones).
+        'default': dj_database_url.parse(os.environ["DATABASE_URL"], conn_max_age=60, conn_health_checks=True),
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.environ["POSTGRES_DB"],
+            'USER': os.environ["POSTGRES_USER"],
+            'PASSWORD': os.environ["POSTGRES_PASSWORD"],
+            'HOST': os.environ.get("POSTGRES_HOST", "127.0.0.1"),
+            'PORT': os.environ.get("POSTGRES_PORT", "5432"),
+            'CONN_MAX_AGE': 60,
+        }
+    }
 
 
 # Password validation
@@ -144,6 +153,17 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'  # `collectstatic` copies all static files here (Docker build)
+
+if not DEBUG:
+    # In production, WhiteNoise serves the admin's CSS/JS itself, so no separate file server is
+    # needed. It must come right after SecurityMiddleware. (Locally, runserver serves them.)
+    MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
+    STORAGES = {
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        # Compressed files with a content hash in their names, so browsers can cache them forever.
+        'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+    }
 
 
 # Email
@@ -153,7 +173,9 @@ STATIC_URL = 'static/'
 # In development, mail goes to Mailpit (docker-compose.yml), which shows it at localhost:8025.
 MAILERS = {
     'default': {
-        'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+        # Production sets EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend, which writes
+        # emails to the server log instead of sending them (see README, "Deploying").
+        'BACKEND': os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend'),
         'OPTIONS': {
             'host': os.environ.get('EMAIL_HOST', '127.0.0.1'),
             'port': int(os.environ.get('EMAIL_PORT', '1025')),
@@ -201,5 +223,42 @@ SPECTACULAR_SETTINGS = {
     "COMPONENT_SPLIT_REQUEST": True,  # separate types for requests and responses (better TS types)
     # Both SLA fields use the same choices: give them one shared type name.
     "ENUM_NAME_OVERRIDES": {"SLAStateEnum": "tickets.models.SLAState"},
+}
+
+
+# ---- Production security -----------------------------------------------------------------------
+# Admin forms are protected by CSRF tokens; Django also checks the page's origin. List the site's
+# own https origin(s) here, e.g. https://deskflow-api.onrender.com
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+if not DEBUG:
+    # Render (like most hosts) terminates HTTPS and forwards plain HTTP with this header, so
+    # Django can tell the original request was secure.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r"^api/health/$"]  # the host's health check calls plain http
+    SESSION_COOKIE_SECURE = True  # admin login cookie only over HTTPS
+    CSRF_COOKIE_SECURE = True
+    # HSTS: browsers remember to use HTTPS for this site for an hour. Kept short on purpose;
+    # raise it once the deployment is stable.
+    SECURE_HSTS_SECONDS = 3600
+
+# Deliberate choices that `manage.py check --deploy` would otherwise report:
+SILENCED_SYSTEM_CHECKS = [
+    # HSTS for subdomains / the browser preload list: the hosting domain (e.g. *.onrender.com)
+    # isn't ours, so we can't promise anything about its other subdomains.
+    "security.W005",
+    "security.W021",
+]
+if MAILERS["default"]["BACKEND"].endswith("console.EmailBackend"):
+    # The live demo logs emails instead of sending them, on purpose (see README).
+    SILENCED_SYSTEM_CHECKS.append("mail.E001")
+
+# Log to the console: hosts like Render collect whatever the app prints.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "INFO"},
 }
 

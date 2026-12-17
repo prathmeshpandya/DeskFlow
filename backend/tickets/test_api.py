@@ -242,3 +242,10 @@ def test_changes_version_moves_only_on_visible_changes(client_for, people, ticke
 def test_changes_requires_tenant_login(client_for, people):
     assert APIClient().get("/api/tickets/changes/").status_code == 401
     assert client_for(people["platform"]).get("/api/tickets/changes/").status_code == 403
+
+
+@pytest.mark.django_db
+def test_health_is_public_and_checks_the_database():
+    response = APIClient().get("/api/health/")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}

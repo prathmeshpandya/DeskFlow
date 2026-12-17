@@ -1,6 +1,7 @@
 """Which URL goes to which view.
 
 /admin/                 Django admin (platform staff)
+/api/health/            "is the service up?" for the hosting platform (public)
 /api/auth/token/        log in: username + password -> access and refresh tokens
 /api/auth/token/refresh/  refresh token -> new access token
 /api/me/                the logged-in user
@@ -18,6 +19,7 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from accounts.views import MeView, UserViewSet
+from config.views import health
 from tickets.views import SLAPolicyViewSet, TicketCommentList, TicketViewSet
 
 # A router writes the URL patterns of a ViewSet for us: list/create at /tickets/,
@@ -28,6 +30,7 @@ router.register("users", UserViewSet, basename="user")
 router.register("sla-policies", SLAPolicyViewSet, basename="sla-policy")
 
 api_urls = [
+    path("health/", health, name="health"),
     path("auth/token/", TokenObtainPairView.as_view(), name="token_obtain"),
     path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("me/", MeView.as_view(), name="me"),

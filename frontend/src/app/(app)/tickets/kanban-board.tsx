@@ -34,8 +34,11 @@ export function KanbanBoard({ tickets, canDrag }: { tickets: Ticket[]; canDrag: 
   const sensors = useSensors(
     // A drag only starts after the pointer moves 6px, so a normal click still opens the ticket.
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    // Keyboard dragging: focus a card, Space to pick it up, arrow keys, Space to drop.
-    useSensor(KeyboardSensor),
+    // Keyboard dragging: focus a card, Space to pick it up, arrow keys, Space to drop, Escape to
+    // cancel. Enter is left out on purpose, so Enter still opens the ticket like any link.
+    useSensor(KeyboardSensor, {
+      keyboardCodes: { start: ["Space"], end: ["Space"], cancel: ["Escape"] },
+    }),
   );
 
   function handleDragEnd({ active, over }: DragEndEvent) {
@@ -110,6 +113,8 @@ function Card({ ticket, canDrag, justDragged }: { ticket: Ticket; canDrag: boole
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: String(ticket.number),
     disabled: !canDrag,
+    // dnd-kit would label the card a "button"; it's a link that can also be dragged.
+    attributes: { role: "link" },
   });
   const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined;
 
@@ -118,8 +123,9 @@ function Card({ ticket, canDrag, justDragged }: { ticket: Ticket; canDrag: boole
       href={`/tickets/${ticket.number}`}
       ref={setNodeRef}
       style={style}
-      {...listeners}
-      {...attributes}
+      // Drag behaviour and its screen-reader hints only for staff. For requesters the card is a
+      // plain link (otherwise it would be announced as a disabled control).
+      {...(canDrag ? { ...listeners, ...attributes } : {})}
       onClickCapture={(event) => {
         if (justDragged.current) event.preventDefault();
       }}

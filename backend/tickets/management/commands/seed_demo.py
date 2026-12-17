@@ -3,11 +3,19 @@
     uv run python manage.py seed_demo            # create the demo data (safe to run again)
     uv run python manage.py seed_demo --reset    # delete the demo companies first, then create
 
-Every demo user's password is DEMO_PASSWORD below. Local development only: the command refuses
-to run when DEBUG is off, so it can never create these accounts on a real server.
+Locally (DEBUG on), every demo user's password is LOCAL_DEMO_PASSWORD below, and a
+`platform-admin` superuser is created for the Django admin.
+
+On a real server (DEBUG off) the command refuses to run unless the server's settings say so:
+    DESKFLOW_ALLOW_DEMO_SEED=true      deliberately allow demo data on this server
+    DESKFLOW_DEMO_PASSWORD=...         the demo users' password (10+ characters, not the local one)
+and it never creates the superuser there: a password that is shown publicly for the demo must not
+open the Django admin.
 
 Any file in <app>/management/commands/ becomes a `manage.py` command named after the file.
 """
+
+import os
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -17,7 +25,7 @@ from accounts.models import User
 from tenants.models import Tenant
 from tickets.models import Comment, Priority, SLAPolicy, Ticket
 
-DEMO_PASSWORD = "deskflow-demo"
+LOCAL_DEMO_PASSWORD = "deskflow-demo"
 
 # Minutes: (first response, resolution) per priority. Globex pays for a faster plan.
 SLA_PLANS = {
@@ -59,8 +67,7 @@ class Command(BaseCommand):
 
     @transaction.atomic  # all or nothing: an error halfway leaves the database unchanged
     def handle(self, *args, **options):
-        if not settings.DEBUG:
-            raise CommandError("seed_demo only runs with DJANGO_DEBUG=true.")
+        self.password = self._demo_password()
 
         if options["reset"]:
             self._reset()
@@ -93,12 +100,24 @@ class Command(BaseCommand):
                     Comment.objects.create(ticket=ticket, author=ticket.assignee, is_internal=True,
                                            body="Checked the logs, likely a config issue.")
 
-        self._user("platform-admin", None, User.Role.ADMIN, superuser=True)
+        if settings.DEBUG:
+            self._user("platform-admin", None, User.Role.ADMIN, superuser=True)
 
-        self.stdout.write(self.style.SUCCESS(
-            f"Demo data ready: {Tenant.objects.count()} tenants, {User.objects.count()} users, "
-            f"{Ticket.objects.count()} tickets. Every demo password is '{DEMO_PASSWORD}'."
-        ))
+        summary = (f"Demo data ready: {Tenant.objects.count()} tenants, {User.objects.count()} users, "
+                   f"{Ticket.objects.count()} tickets.")
+        if settings.DEBUG:  # never print a server's password into its logs
+            summary += f" Every demo password is '{self.password}'."
+        self.stdout.write(self.style.SUCCESS(summary))
+
+    def _demo_password(self) -> str:
+        if settings.DEBUG:
+            return os.environ.get("DESKFLOW_DEMO_PASSWORD") or LOCAL_DEMO_PASSWORD
+        if os.environ.get("DESKFLOW_ALLOW_DEMO_SEED", "").lower() != "true":
+            raise CommandError("seed_demo is disabled on this server. Set DESKFLOW_ALLOW_DEMO_SEED=true to allow it.")
+        password = os.environ.get("DESKFLOW_DEMO_PASSWORD", "")
+        if len(password) < 10 or password == LOCAL_DEMO_PASSWORD:
+            raise CommandError("Set DESKFLOW_DEMO_PASSWORD to a password of 10+ characters (not the local one).")
+        return password
 
     def _user(self, username, tenant, role, superuser=False) -> User:
         user, created = User.objects.get_or_create(
@@ -107,7 +126,7 @@ class Command(BaseCommand):
                       "is_staff": superuser, "is_superuser": superuser},
         )
         if created:
-            user.set_password(DEMO_PASSWORD)  # stores a salted hash, never the password itself
+            user.set_password(self.password)  # stores a salted hash, never the password itself
             user.save()
         return user
 
