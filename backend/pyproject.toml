@@ -25,3 +25,10 @@ DJANGO_SETTINGS_MODULE = "config.settings"  # pytest-django loads Django with th
 testpaths = ["."]
 python_files = ["tests.py", "test_*.py"]
 addopts = "-ra"
+
+# ---- Vercel (the API runs as a Vercel Python function) -----------------------------------------
+[tool.vercel]
+entrypoint = "config.wsgi:application"   # settings.py's WSGI_APPLICATION, said explicitly
+
+[tool.vercel.scripts]
+build = "python vercel_build.py"         # migrations + demo data, production deployments only

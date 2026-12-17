@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "gen:api": "npm run gen:api:schema && npm run gen:api:types",
     "gen:api:schema": "uv run --project ../backend python ../backend/manage.py spectacular --file src/api/openapi.yaml --validate",
     "gen:api:types": "openapi-typescript src/api/openapi.yaml -o src/api/schema.d.ts",
